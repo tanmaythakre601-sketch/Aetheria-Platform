@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AETHERIA - 3D Command Center</title>
+    
+    <link rel="stylesheet" type="text/css" href="https://cdn.jsdelivr.net/npm/molstar@latest/build/viewer/molstar.css" />
+    
+    <style>
+        body, html { 
+            margin: 0; padding: 0; height: 100%; width: 100%; 
+            background-color: #0b0f19; 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            color: #ffffff;
+            overflow: hidden;
+        }
+        
+        #app-layout { display: flex; height: 100vh; width: 100vw; }
+        #viewer-container { flex-grow: 1; position: relative; height: 100%; min-width: 300px; min-height: 300px; }
+
+        #analytics-sidebar {
+            width: 370px; background: rgba(10, 15, 30, 0.98);
+            border-left: 1px solid #1e293b; padding: 25px;
+            box-sizing: border-box; z-index: 10;
+            box-shadow: -5px 0 25px rgba(0,0,0,0.5);
+            display: flex; flex-direction: column; overflow-y: auto;
+        }
+        
+        h2 { color: #00d2ff; font-size: 1.3rem; letter-spacing: 1px; border-bottom: 2px solid #00d2ff; padding-bottom: 12px; margin-top: 0; }
+        .status-tag { background: rgba(0, 210, 255, 0.1); color: #00d2ff; padding: 4px 8px; border-radius: 4px; font-size: 0.8rem; display: inline-block; margin-bottom: 15px; align-self: flex-start; }
+        .control-group { margin-top: 15px; background: rgba(30, 41, 59, 0.3); padding: 15px; border-radius: 8px; border: 1px solid #1e293b; }
+        label { font-size: 0.8rem; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.5px; display: block; margin-bottom: 10px; font-weight: bold; }
+        
+        .search-box { display: flex; gap: 8px; }
+        input[type="text"] { flex-grow: 1; background: #0f172a; border: 1px solid #334155; padding: 8px 12px; border-radius: 4px; color: white; font-family: inherit; width: 100%; box-sizing: border-box;}
+        input[type="text"]:focus { outline: none; border-color: #00d2ff; }
+        
+        button { background: #00d2ff; color: #0b0f19; border: none; padding: 8px 16px; border-radius: 4px; font-weight: 600; cursor: pointer; transition: all 0.2s; }
+        button:hover { opacity: 0.9; transform: translateY(-1px); }
+        .btn-secondary { background: #0f172a; color: #e2e8f0; border: 1px solid #334155; width: 100%; margin-top: 8px; }
+        .btn-secondary:hover { background: #1e293b; border-color: #00d2ff; }
+        
+        .styled-select { width: 100%; background: #0f172a; color: #00d2ff; border: 1px solid #334155; padding: 8px 12px; border-radius: 4px; font-family: inherit; font-weight: bold; cursor: pointer; outline: none; }
+        .styled-select:focus { border-color: #00d2ff; }
+        
+        .system-note { font-size: 0.85rem; color: #94a3b8; margin-top: 30px; border-top: 1px solid #1e293b; padding-top: 15px; }
+        .telemetry-row { display: flex; justify-content: space-between; margin-bottom: 5px; font-size: 0.9rem; border-bottom: 1px dashed #334155; padding-bottom: 4px; }
+        
+        /* LIGAND LEGENDS LIVE INTEGRATION CSS */
+        .ligand-card { background: rgba(15, 23, 42, 0.8); border: 1px solid #334155; padding: 12px; border-radius: 6px; margin-bottom: 10px; transition: all 0.2s ease-in-out; }
+        .ligand-card:hover { border-color: #00ff80; background: rgba(0, 255, 128, 0.05); }
+        .ligand-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #1e293b; padding-bottom: 8px; margin-bottom: 8px; }
+        .ligand-name { font-size: 0.95rem; color: #00ff80; font-weight: bold; }
+        .ligand-score { font-size: 1rem; background: rgba(0, 255, 128, 0.1); color: #00ff80; padding: 4px 8px; border-radius: 4px; border: 1px solid rgba(0, 255, 128, 0.3); font-weight: bold;}
+        .interaction-list { font-size: 0.75rem; color: #e2e8f0; max-height: 100px; overflow-y: auto; background: #0f172a; padding: 8px; border-radius: 4px; border: 1px solid #1e293b;}
+        .grid-box-data { font-family: monospace; font-size: 0.7rem; color: #94a3b8; margin-top: 8px; background: #0b0f19; padding: 5px; border-radius: 4px;}
+        
+        /* Custom scrollbar for interactions */
+        .interaction-list::-webkit-scrollbar { width: 4px; }
+        .interaction-list::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+    </style>
+</head>
+<body>
+    <div id="app-layout">
+        <div id="viewer-container"></div>
+        <div id="analytics-sidebar">
+            <h2>AETHERIA CORE</h2>
+            <div class="status-tag" id="engine-status" style="background:rgba(0,210,255,0.1);color:#00d2ff;">ENGINE STANDBY</div>
+            
+            <p style="font-size: 0.95rem; color: #e2e8f0; line-height: 1.5;">
+                Current Target:<br><strong id="target-display">Awaiting Input...</strong>
+            </p>
+
+            <div class="control-group" style="border-color: #00ff80; background: rgba(0, 255, 128, 0.02);">
+                <label style="color: #00ff80;">► Live Vina Docking Engine</label>
+                <input type="text" id="dock-pdb" placeholder="Receptor PDB (e.g., 4COX)" maxlength="4" style="margin-bottom: 8px;">
+                <input type="text" id="dock-smiles" placeholder="Ligand SMILES (e.g., CC1=C(C(CCC1)...)" style="margin-bottom: 8px;">
+                <button class="btn-secondary" onclick="Aetheria.runLiveDocking()" style="border-color: #00ff80; color: #00ff80; font-weight: bold;">
+                    🚀 Ignite Vina Calculation
+                </button>
+            </div>
+
+            <div class="control-group" id="ligand-legend-panel" style="display: none; border-color: #00ff80;">
+                <label style="color: #00ff80;">Ligand Legends | Verified Affinity</label>
+                <div id="ligand-list" style="margin-top: 10px;"></div>
+            </div>
+
+            <div class="control-group">
+                <label>Data Color Mapping</label>
+                <select id="color-select" class="styled-select" onchange="Aetheria.applyColorTheme(this.value)">
+                    <option value="sequence-id">Standard Gradient (Default)</option>
+                    <option value="chain-id">Isolate Chains (Neon)</option>
+                    <option value="secondary-structure">Secondary Structure</option>
+                    <option value="hydrophobicity">Hydrophobicity</option>
+                </select>
+            </div>
+
+            <div class="control-group">
+                <label>Shape & Volume Modeler</label>
+                <select class="styled-select" onchange="Aetheria.applyRepresentation(this.value)" style="border-color: #9d00ff; color: #b74dff;">
+                    <option value="cartoon">Ribbon Skeleton (Default)</option>
+                    <option value="gaussian-surface">Solid Volumetric Surface</option>
+                    <option value="ball-and-stick">Ball & Stick (Atomic)</option>
+                    <option value="spacefill">Spacefill (Heavy Mass)</option>
+                </select>
+            </div>
+
+            <div class="control-group">
+                <label>Camera & Export</label>
+                <button id="spin-btn" class="btn-secondary" onclick="Aetheria.toggleSpin()">Toggle Rotation Axis</button>
+                <button class="btn-secondary" onclick="Aetheria.resetCamera()">Reset Viewpoint</button>
+                <button class="btn-secondary" onclick="Aetheria.takeSnapshot()" style="border-color: #00d2ff; color: #00d2ff;">📸 Capture High-Res Snapshot</button>
+            </div>
+
+            <p class="system-note">Connected to Local AutoDock Vina Engine. Port 8000 Active.</p>
+        </div>
+    </div>
+
+    <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/molstar@latest/build/viewer/molstar.js"></script>
+    <script>
+        const Aetheria = {
+            viewerInstance: null,
+            isSpinning: false,
+
+            init: function(viewer) {
+                this.viewerInstance = viewer;
+                console.log("AETHERIA: Frontend connected.");
+            },
+
+            // --- THE LOCAL SERVER BRIDGE ---
+            runLiveDocking: async function() {
+                const pdbInput = document.getElementById('dock-pdb').value.trim().toUpperCase();
+                const smilesInput = document.getElementById('dock-smiles').value.trim();
+                
+                if (!pdbInput || !smilesInput) {
+                    alert("System requires both a valid PDB ID and a SMILES string to initiate docking.");
+                    return;
+                }
+
+                const displayCard = document.getElementById('target-display');
+                const statusTag = document.getElementById('engine-status');
+                const resultsPanel = document.getElementById('ligand-legend-panel');
+                
+                // Update UI to show calculation in progress
+                statusTag.style.background = "rgba(0, 255, 128, 0.2)";
+                statusTag.style.color = "#00ff80";
+                statusTag.innerText = "VINA ENGINE COMPUTING...";
+                displayCard.innerHTML = `Fetching & Simulating <strong>${pdbInput}</strong>...`;
+                resultsPanel.style.display = 'none';
+
+                // First, render the protein visually so you have something to look at while it calculates
+                this.loadProteinTarget(pdbInput);
+
+                try {
+                    // Send the data to the Python Brain running on port 8000
+                    const response = await fetch("http://127.0.0.1:8000/dock", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ pdb_id: pdbInput, smiles: smilesInput })
+                    });
+                    
+                    const data = await response.json();
+                    
+                    if (data.status === "success") {
+                        statusTag.innerText = "DOCKING COMPLETE";
+                        displayCard.innerHTML = `Active Complex:<br><strong style="color:#00ff80;">${pdbInput} + Custom Ligand</strong>`;
+                        this.renderDockingResults(data);
+                    } else {
+                        throw new Error(data.detail);
+                    }
+                } catch (error) {
+                    console.error("Engine failure:", error);
+                    statusTag.style.background = "rgba(255, 74, 74, 0.2)";
+                    statusTag.style.color = "#ff4a4a";
+                    statusTag.innerText = "COMPUTATION FAILED";
+                    displayCard.innerHTML = `<span style="color:#ff4a4a;">Error communicating with local server. Is server.py running?</span>`;
+                }
+            },
+
+            // --- THE DATA INJECTOR ---
+            renderDockingResults: function(data) {
+                const resultsPanel = document.getElementById('ligand-legend-panel');
+                const resultsList = document.getElementById('ligand-list');
+                
+                resultsPanel.style.display = 'block';
+
+                // Format the grid coordinates
+                const g = data.grid;
+                const gridHtml = `Center: ${g.cx.toFixed(1)}, ${g.cy.toFixed(1)}, ${g.cz.toFixed(1)}<br>Size: ${g.sx.toFixed(1)}, ${g.sy.toFixed(1)}, ${g.sz.toFixed(1)}`;
+
+                // Format the 3.8A Interactions
+                let interactionHtml = '';
+                if (data.interactions && data.interactions.length > 0) {
+                    data.interactions.forEach(i => {
+                        const color = i.type.includes("Hydrogen") ? "#eab308" : "#94a3b8";
+                        interactionHtml += `<div style="margin-bottom:3px;">
+                            <span style="color:${color}; font-weight:bold;">${i.contact}</span> 
+                            - ${i.distance}Å (${i.type.split('/')[0]})
+                        </div>`;
+                    });
+                } else {
+                    interactionHtml = "No direct contacts < 3.8Å detected.";
+                }
+
+                // Build the final Data Card
+                resultsList.innerHTML = `
+                    <div class="ligand-card">
+                        <div class="ligand-header">
+                            <span class="ligand-name">🎯 Novel Ligand</span>
+                            <span class="ligand-score">${data.score} kcal/mol</span>
+                        </div>
+                        <div style="font-size: 0.8rem; color: #94a3b8; margin-bottom: 4px;">Interaction Profile (3.8Å Limit):</div>
+                        <div class="interaction-list">
+                            ${interactionHtml}
+                        </div>
+                        <div class="grid-box-data">
+                            <strong>Grid Matrix:</strong><br>${gridHtml}
+                        </div>
+                    </div>
+                `;
+            },
+
+            loadProteinTarget: function(pdbId) {
+                if (!this.viewerInstance) return;
+                const cleanId = pdbId.toUpperCase().trim();
+                const loadMethod = this.viewerInstance.loadPdbId || this.viewerInstance.loadPdb;
+                loadMethod.call(this.viewerInstance, cleanId).catch(err => console.error("Fetch failed:", err));
+            },
+
+            resetCamera: function() {
+                if (!this.viewerInstance?.plugin) return;
+                molstar.PluginCommands.Camera.Reset(this.viewerInstance.plugin, {});
+            },
+
+            toggleSpin: function() {
+                if (!this.viewerInstance?.plugin) return;
+                this.isSpinning = !this.isSpinning;
+                this.viewerInstance.plugin.canvas3d.setProps({
+                    trackball: { animate: this.isSpinning ? { name: 'spin', params: { speed: 0.3 } } : { name: 'off',  params: {} } }
+                });
+            },
+
+            takeSnapshot: function() {
+                if (!this.viewerInstance?.plugin) return;
+                const plugin = this.viewerInstance.plugin;
+                if (plugin.helpers?.viewportScreenshot) {
+                    plugin.helpers.viewportScreenshot.download('AETHERIA_Complex.png');
+                }
+            },
+
+            applyColorTheme: function(themeType) {
+                if (!this.viewerInstance?.plugin) return;
+                const plugin = this.viewerInstance.plugin;
+                plugin.managers.structure.hierarchy.current.structures.forEach(s =>
+                    plugin.managers.structure.component.updateRepresentationsTheme(s.components, { color: themeType })
+                );
+            },
+
+            applyRepresentation: async function(reprType) {
+                if (!this.viewerInstance?.plugin) return;
+                const plugin = this.viewerInstance.plugin;
+                plugin.managers.structure.hierarchy.current.structures.forEach(async s => {
+                    await plugin.managers.structure.component.removeRepresentations(s.components);
+                    await plugin.managers.structure.component.addRepresentation(s.components, reprType);
+                });
+            }
+        };
+
+        molstar.Viewer.create('viewer-container', {
+            layoutIsExpanded: false,
+            layoutShowControls: true,
+            layoutShowRemoteState: false,
+            layoutShowSequence: true,
+            layoutShowLog: false,
+            layoutShowLeftPanel: true,
+            viewportShowAnimation: true
+        }).then(viewer => {
+            window.aetheriaViewer = viewer;
+            Aetheria.init(viewer);
+        }).catch(err => {
+            console.error("Engine Initialization Error:", err);
+        });
+    </script>
+</body>
+</html>
