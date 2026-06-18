@@ -45,7 +45,6 @@
         .styled-select:focus { border-color: #00d2ff; }
         
         .system-note { font-size: 0.85rem; color: #94a3b8; margin-top: 30px; border-top: 1px solid #1e293b; padding-top: 15px; }
-        .telemetry-row { display: flex; justify-content: space-between; margin-bottom: 5px; font-size: 0.9rem; border-bottom: 1px dashed #334155; padding-bottom: 4px; }
         
         /* LIGAND LEGENDS LIVE INTEGRATION CSS */
         .ligand-card { background: rgba(15, 23, 42, 0.8); border: 1px solid #334155; padding: 12px; border-radius: 6px; margin-bottom: 10px; transition: all 0.2s ease-in-out; }
@@ -113,7 +112,7 @@
                 <button class="btn-secondary" onclick="Aetheria.takeSnapshot()" style="border-color: #00d2ff; color: #00d2ff;">📸 Capture High-Res Snapshot</button>
             </div>
 
-            <p class="system-note">Connected to Local AutoDock Vina Engine. Port 8000 Active.</p>
+            <p class="system-note">Connected to Cloud AutoDock Vina Engine.</p>
         </div>
     </div>
 
@@ -125,10 +124,10 @@
 
             init: function(viewer) {
                 this.viewerInstance = viewer;
-                console.log("AETHERIA: Frontend connected.");
+                console.log("AETHERIA: Frontend connected to Cloud.");
             },
 
-            // --- THE LOCAL SERVER BRIDGE ---
+            // --- THE CLOUD SERVER BRIDGE ---
             runLiveDocking: async function() {
                 const pdbInput = document.getElementById('dock-pdb').value.trim().toUpperCase();
                 const smilesInput = document.getElementById('dock-smiles').value.trim();
@@ -142,19 +141,17 @@
                 const statusTag = document.getElementById('engine-status');
                 const resultsPanel = document.getElementById('ligand-legend-panel');
                 
-                // Update UI to show calculation in progress
                 statusTag.style.background = "rgba(0, 255, 128, 0.2)";
                 statusTag.style.color = "#00ff80";
                 statusTag.innerText = "VINA ENGINE COMPUTING...";
                 displayCard.innerHTML = `Fetching & Simulating <strong>${pdbInput}</strong>...`;
                 resultsPanel.style.display = 'none';
 
-                // First, render the protein visually so you have something to look at while it calculates
                 this.loadProteinTarget(pdbInput);
 
                 try {
-                    // Send the data to the Python Brain running on port 8000
-                    const response = await fetch("http://127.0.0.1:8000/dock", {
+                    // Send the data to your new Render Cloud Brain
+                    const response = await fetch("https://aetheria-engine-cgxt.onrender.com/dock", {
                         method: "POST",
                         headers: { "Content-Type": "application/json" },
                         body: JSON.stringify({ pdb_id: pdbInput, smiles: smilesInput })
@@ -174,7 +171,7 @@
                     statusTag.style.background = "rgba(255, 74, 74, 0.2)";
                     statusTag.style.color = "#ff4a4a";
                     statusTag.innerText = "COMPUTATION FAILED";
-                    displayCard.innerHTML = `<span style="color:#ff4a4a;">Error communicating with local server. Is server.py running?</span>`;
+                    displayCard.innerHTML = `<span style="color:#ff4a4a;">Error communicating with Cloud server.</span>`;
                 }
             },
 
@@ -185,11 +182,9 @@
                 
                 resultsPanel.style.display = 'block';
 
-                // Format the grid coordinates
                 const g = data.grid;
                 const gridHtml = `Center: ${g.cx.toFixed(1)}, ${g.cy.toFixed(1)}, ${g.cz.toFixed(1)}<br>Size: ${g.sx.toFixed(1)}, ${g.sy.toFixed(1)}, ${g.sz.toFixed(1)}`;
 
-                // Format the 3.8A Interactions
                 let interactionHtml = '';
                 if (data.interactions && data.interactions.length > 0) {
                     data.interactions.forEach(i => {
@@ -203,7 +198,6 @@
                     interactionHtml = "No direct contacts < 3.8Å detected.";
                 }
 
-                // Build the final Data Card
                 resultsList.innerHTML = `
                     <div class="ligand-card">
                         <div class="ligand-header">
